@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>美妝保養品效期管家</title>
+    <style>
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            max-width: 500px;
+            width: 100%;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h2 { text-align: center; color: #333; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+        button:hover { background-color: #45a049; }
+        .product-list { margin-top: 25px; }
+        .product-card {
+            background: #fff;
+            border-left: 8px solid #ccc;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            position: relative;
+        }
+        /* 狀態燈號顏色 */
+        .status-safe { border-left-color: #2ecc71; }    /* 綠燈 */
+        .status-warning { border-left-color: #f1c40f; } /* 黃燈 */
+        .status-danger { border-left-color: #e74c3c; }  /* 紅燈 */
+        
+        .open-btn {
+            background-color: #3498db;
+            padding: 5px 10px;
+            font-size: 12px;
+            width: auto;
+            display: inline-block;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🧴 美妝保養品效期管家</h2>
+    
+    <div class="form-group">
+        <label>產品名稱</label>
+        <input type="text" id="pName" placeholder="例如：櫻花洗髮精、玻尿酸化妝水">
+    </div>
+    <div class="form-group">
+        <label>類別</label>
+        <select id="pCategory">
+            <option value="洗髮精">洗髮精</option>
+            <option value="潤髮乳">潤髮乳</option>
+            <option value="化妝水">化妝水</option>
+            <option value="乳液/面霜">乳液/面霜</option>
+			<option value="精華液">精華液</option>
+            <option value="護手霜">護手霜</option>
+            <option value="洗手乳">洗手乳</option>
+            <option value="沐浴乳">沐浴乳</option>
+            <option value="身體乳">身體乳</option>
+        </select>
+    </div>
+    <div class="form-group">
+        <label>製造日期 / 購買日期</label>
+        <input type="date" id="pMfgDate">
+    </div>
+    <div class="form-group">
+        <label>未開封保存期限 (月)</label>
+        <input type="number" id="pShelfLife" value="36">
+    </div>
+    <div class="form-group">
+        <label>開封後保存期限 PAO (月)</label>
+        <input type="number" id="pPao" value="12">
+    </div>
+    <button onclick="addProduct()">➕ 新增保養品</button>
+
+    <div class="product-list" id="productList"></div>
+</div>
+
+<script>
+    // 用來存所有保養品的陣列（暫存）
+    let products = [];
+
+    // 設定今天的日期為預設製造日期，方便使用者輸入
+    document.getElementById('pMfgDate').value = new Date().toISOString().split('T')[0];
+
+    // 功能 1：新增保養品
+    function addProduct() {
+        const name = document.getElementById('pName').value;
+        const category = document.getElementById('pCategory').value;
+        const mfgDate = document.getElementById('pMfgDate').value;
+        const shelfLife = parseInt(document.getElementById('pShelfLife').value);
+        const pao = parseInt(document.getElementById('pPao').value);
+
+        if (!name) { alert('請輸入產品名稱！'); return; }
+
+        const product = {
+            id: Date.now(),
+            name: name,
+            category: category,
+            mfgDate: new Date(mfgDate),
+            shelfLife: shelfLife,
+            pao: pao,
+            isOpened: false,
+            openedDate: null
+        };
+
+        products.push(product);
+        renderProducts();
+        
+        // 清空輸入框
+        document.getElementById('pName').value = '';
+    }
+
+    // 功能 2：點擊「我今天開瓶了」
+    function openProduct(id) {
+        const product = products.find(p => p.id === id);
+        if (product) {
+            product.isOpened = true;
+            product.openedDate = new Date(); // 記錄今天為開封日
+            renderProducts();
+        }
+    }
+
+    // 功能 3：計算狀態與剩餘天數
+    function calculateExpiry(product) {
+        const today = new Date();
+        
+        // 計算未開封原本的過期日
+        let unopenedExpiry = new Date(product.mfgDate);
+        unopenedExpiry.setMonth(unopenedExpiry.getMonth() + product.shelf_life_months || product.shelfLife);
+        
+        let finalExpiry = unopenedExpiry;
+
+        // 如果開瓶了，重算開封後的過期日
+        if (product.isOpened && product.openedDate) {
+            let openedExpiry = new Date(product.openedDate);
+            openedExpiry.setMonth(openedExpiry.getMonth() + product.pao);
+            
+            // 取比較早到的那一天
+            finalExpiry = openedExpiry < unopenedExpiry ? openedExpiry : unopenedExpiry;
+        }
+
+        // 計算剩餘天數
+        const timeDiff = finalExpiry.getTime() - today.getTime();
+        const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
+
+        // 決定燈號顏色
+        let statusClass = 'status-safe';
+        if (daysLeft <= 0) {
+            statusClass = 'status-danger';
+        } else if (daysLeft <= 60) { // 兩個月內過期變黃燈
+            statusClass = 'status-warning';
+        }
+
+        return {
+            expiryDateStr: finalExpiry.toISOString().split('T')[0],
+            daysLeft: daysLeft,
+            statusClass: statusClass
+        };
+    }
+
+    // 功能 4：把資料渲染（畫）到網頁畫面上
+    function renderProducts() {
+        const listDiv = document.getElementById('productList');
+        listDiv.innerHTML = ''; // 先清空舊畫面
+
+        products.forEach(p => {
+            const expiryInfo = calculateExpiry(p);
+            
+            let statusText = p.isOpened ? `🟢 已開封 (開封日: ${p.openedDate.toISOString().split('T')[0]})` : '🔒 未開封';
+            let daysText = expiryInfo.daysLeft <= 0 ? '❌ 已過期' : `⏳ 剩餘：${expiryInfo.daysLeft} 天`;
+            
+            let openButtonHtml = p.isOpened ? '' : `<button class="open-btn" onclick="openProduct(${p.id})">🧴 今天開瓶了</button>`;
+
+            const card = document.createElement('div');
+            card.className = `product-card ${expiryInfo.statusClass}`;
+            card.innerHTML = `
+                <h3>${p.name} <span style="font-size:14px; color:#88h; font-weight:normal;">(${p.category})</span></h3>
+                <p>狀態：${statusText}</p>
+                <p>預計有效期限：<b>${expiryInfo.expiryDateStr}</b></p>
+                <p><b>${daysText}</b></p>
+                ${openButtonHtml}
+            `;
+            listDiv.appendChild(card);
+        });
+    }
+</script>
+
+</body>
+</html>
